@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "Velopack.McpDemo.CSharp": {
+      "type": "stdio",
+      "command": "${workspaceFolder}${pathSeparator}artifacts${pathSeparator}publish${pathSeparator}win-x64${pathSeparator}Velopack.McpDemo.CSharp.exe",
+      "args": []
+    }
+  }
+}

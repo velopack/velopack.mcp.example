@@ -1,0 +1,81 @@
+name: Package MCP server
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (SemVer, for example 0.1.0)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish both channels to Velopack Flow'
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package ${{ matrix.runtime }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            runtime: win-x64
+            channel: csharp-windows
+            mainExe: Velopack.McpDemo.CSharp.exe
+          - os: macos-latest
+            runtime: osx-arm64
+            channel: csharp-macos
+            mainExe: Velopack.McpDemo.CSharp
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      RUNTIME: ${{ matrix.runtime }}
+      CHANNEL: ${{ matrix.channel }}
+      MAIN_EXE: ${{ matrix.mainExe }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      - name: Publish native executable
+        run: |
+          $project = Join-Path 'Velopack.McpDemo.CSharp' 'Velopack.McpDemo.CSharp.csproj'
+          $publishDir = Join-Path 'artifacts' 'publish' $env:RUNTIME
+          dotnet publish $project -c Release --self-contained -r $env:RUNTIME -p:Version=$env:RELEASE_VERSION -o $publishDir
+
+      - name: Pack installer and update package
+        run: |
+          $publishDir = Join-Path 'artifacts' 'publish' $env:RUNTIME
+          $releaseDir = Join-Path 'artifacts' 'releases' $env:CHANNEL
+          dotnet vpk pack --packId Velopack.McpDemo --packTitle Velopack.McpDemo --packVersion $env:RELEASE_VERSION --packDir $publishDir --mainExe $env:MAIN_EXE --channel $env:CHANNEL --runtime $env:RUNTIME --outputDir $releaseDir
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Velopack.McpDemo-${{ matrix.channel }}-${{ inputs.version }}
+          path: artifacts/releases/${{ matrix.channel }}
+          if-no-files-found: error
+
+      - name: Publish to Velopack Flow
+        if: ${{ inputs.publish }}
+        env:
+          VPK_API_KEY: ${{ secrets.VPK_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VPK_API_KEY)) {
+            throw 'Set the VPK_API_KEY repository secret before publishing.'
+          }
+          $releaseDir = Join-Path 'artifacts' 'releases' $env:CHANNEL
+          dotnet vpk publish --outputDir $releaseDir --channel $env:CHANNEL --api-key $env:VPK_API_KEY --waitForLive
