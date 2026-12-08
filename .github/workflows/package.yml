@@ -1,4 +1,4 @@
-name: Package MCP server
+name: Package and Push MCP server
 
 on:
   workflow_dispatch:
